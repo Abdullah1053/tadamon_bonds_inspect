@@ -1,30 +1,57 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
+import 'package:tadamon_bonds_inspecter/core/utils/format_utils.dart';
+import 'package:tadamon_bonds_inspecter/data/models/bond_model.dart';
+import 'package:tadamon_bonds_inspecter/data/models/sync_models.dart';
+import 'package:tadamon_bonds_inspecter/data/services/app_state.dart';
 import 'package:tadamon_bonds_inspecter/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  test('FormatUtils.parseSerialNum handles leading zeros and non-numeric', () {
+    expect(FormatUtils.parseSerialNum('00851'), 851);
+    expect(FormatUtils.parseSerialNum('028502'), 28502);
+    expect(FormatUtils.parseSerialNum('ABC-12'), isNull);
+    expect(FormatUtils.parseSerialNum('  '), isNull);
+  });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  test('Bond.fromJson parses zero-padded serial and labels', () {
+    final bond = Bond.fromJson({
+      'id': 10,
+      'stack_id': 2,
+      'type': 'disbursement',
+      'type_label': 'سند صرف مواد',
+      'bond_serial': '00851',
+      'date': '2026-10-01',
+      'operation_name': 'مشروع المياه',
+      'received_from': 'أحمد علي',
+      'car_number': '',
+      'note': 'ملاحظة',
+      'is_missing': false,
+      'status': 'normal',
+      'status_label': 'سليم',
+      'has_image': true,
+      'image_url': 'https://test.althuraya-yemen.com/storage/bonds/10.jpg',
+    });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    expect(bond.bondSerial, '00851');
+    expect(bond.bondSerialNum, 851);
+    expect(bond.partyLabel, 'صُرف إلى');
+    expect(bond.hasImage, isTrue);
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  test('SyncSnapshot.fromJson throws FormatException on invalid payload', () {
+    expect(
+      () => SyncSnapshot.fromJson({'meta': {}}),
+      throwsFormatException,
+    );
+  });
+
+  testWidgets('TadamonBondsApp renders Arabic RTL shell with 3 tabs',
+      (WidgetTester tester) async {
+    final appState = AppState();
+    await tester.pumpWidget(TadamonBondsApp(appState: appState));
+
+    expect(find.text('فحص السند'), findsOneWidget);
+    expect(find.text('الدفاتر'), findsOneWidget);
+    expect(find.text('المزامنة'), findsOneWidget);
   });
 }
