@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/format_utils.dart';
+import '../../core/widgets/excel_report_card.dart';
 import '../../data/models/sync_models.dart';
 import '../../data/services/app_state.dart';
 import '../../data/services/sync_service.dart';
@@ -324,6 +325,11 @@ class _SyncScreenState extends State<SyncScreen> {
                 ),
               ),
             ),
+
+            const SizedBox(height: 14),
+
+            // Card 3: Offline Excel Report
+            ExcelReportCard(appState: state),
 
             const SizedBox(height: 14),
 

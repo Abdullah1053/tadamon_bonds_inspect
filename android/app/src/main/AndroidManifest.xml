@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
-        android:label="tadamon_bonds_inspecter"
+        android:label="سندات التضامن"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

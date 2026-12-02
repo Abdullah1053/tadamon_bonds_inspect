@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/constants/app_constants.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/excel_report_card.dart';
 import 'data/services/app_state.dart';
 import 'features/inspect/inspect_screen.dart';
 import 'features/stacks/stacks_screen.dart';
@@ -64,6 +65,13 @@ class MainShell extends StatelessWidget {
           appBar: AppBar(
             title: const Text(AppConstants.appTitle),
             actions: [
+              if (appState.currentTabIndex == 1)
+                IconButton(
+                  tooltip: 'تقرير الإكسل الشامل',
+                  onPressed: () =>
+                      showExcelReportBottomSheet(context, appState),
+                  icon: const Icon(Icons.table_view_outlined),
+                ),
               // Online / Offline Indicator
               Container(
                 margin: const EdgeInsets.symmetric(vertical: 12),

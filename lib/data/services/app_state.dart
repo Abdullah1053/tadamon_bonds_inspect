@@ -7,6 +7,7 @@ import '../../core/constants/app_constants.dart';
 import '../db/app_database.dart';
 import '../models/bond_model.dart';
 import '../models/sync_models.dart';
+import 'excel_export_service.dart';
 import 'image_sync_service.dart';
 import 'preferences_service.dart';
 import 'sync_service.dart';
@@ -24,6 +25,10 @@ class AppState extends ChangeNotifier {
   List<String> _failedImageUrls = const [];
   String? _imageSyncError;
   ImageStorageStats _imageStats = ImageStorageStats.empty;
+
+  ExcelExportMeta? _excelMeta;
+  bool _isDownloadingExcel = false;
+  String? _excelWarning;
 
   String _baseUrl = AppConstants.defaultBaseUrl;
   String _apiKey = '';
@@ -50,6 +55,10 @@ class AppState extends ChangeNotifier {
   String? get imageSyncError => _imageSyncError;
   ImageStorageStats get imageStats => _imageStats;
 
+  ExcelExportMeta? get excelMeta => _excelMeta;
+  bool get isDownloadingExcel => _isDownloadingExcel;
+  String? get excelWarning => _excelWarning;
+
   String get baseUrl => _baseUrl;
   String get apiKey => _apiKey;
   String? get lastSyncedAt => _lastSyncedAt;
@@ -68,6 +77,7 @@ class AppState extends ChangeNotifier {
     _lastSyncedAt = await prefs.getLastSyncedAt();
     _localCounts = await AppDatabase.instance.getCounts();
     _imageStats = await ImageSyncService.instance.getStorageStats(_baseUrl);
+    _excelMeta = await ExcelExportService.instance.getLocalExcelMeta();
 
     final initialConn = await Connectivity().checkConnectivity();
     _isOnline = initialConn.any((r) => r != ConnectivityResult.none);
@@ -112,6 +122,7 @@ class AppState extends ChangeNotifier {
     _localCounts = await AppDatabase.instance.getCounts();
     _lastSyncedAt = await PreferencesService.instance.getLastSyncedAt();
     _imageStats = await ImageSyncService.instance.getStorageStats(_baseUrl);
+    _excelMeta = await ExcelExportService.instance.getLocalExcelMeta();
     notifyListeners();
   }
 
@@ -163,6 +174,9 @@ class AppState extends ChangeNotifier {
       _syncStage = SyncStage.completed;
       _syncProgress = 1.0;
       notifyListeners();
+
+      // Non-fatal Excel report sync
+      await _downloadExcelSilently();
       return true;
     } on SyncException catch (e) {
       _isSyncing = false;
@@ -245,5 +259,44 @@ class AppState extends ChangeNotifier {
     _imageSyncError = null;
     _imageStats = await ImageSyncService.instance.getStorageStats(_baseUrl);
     notifyListeners();
+  }
+
+  Future<void> _downloadExcelSilently() async {
+    _isDownloadingExcel = true;
+    _excelWarning = null;
+    notifyListeners();
+    try {
+      _excelMeta = await ExcelExportService.instance.downloadLatestExcel(
+        baseUrl: _baseUrl,
+        apiKey: _apiKey,
+      );
+    } catch (e) {
+      debugPrint('Non-fatal Excel sync warning: $e');
+      _excelWarning = e.toString();
+    } finally {
+      _isDownloadingExcel = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> downloadExcelOnly() async {
+    if (_isDownloadingExcel) return false;
+    _isDownloadingExcel = true;
+    _excelWarning = null;
+    notifyListeners();
+    try {
+      _excelMeta = await ExcelExportService.instance.downloadLatestExcel(
+        baseUrl: _baseUrl,
+        apiKey: _apiKey,
+      );
+      _isDownloadingExcel = false;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _isDownloadingExcel = false;
+      _excelWarning = e.toString();
+      notifyListeners();
+      return false;
+    }
   }
 }
