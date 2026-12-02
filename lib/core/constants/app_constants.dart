@@ -15,6 +15,7 @@ class AppConstants {
   static const String prefSchemaVersion = 'cached_schema_version';
 
   static const int nearbySerialWindow = 25;
-  static const int dbVersion = 1;
+  static const int dbVersion = 2;
   static const String dbName = 'tadamon_bonds.db';
+  static const String bondImagesFolder = 'bond_images';
 }

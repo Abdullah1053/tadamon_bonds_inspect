@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/status_badge.dart';
@@ -7,6 +6,7 @@ import '../../data/db/app_database.dart';
 import '../../data/models/bond_model.dart';
 import '../../data/models/stack_model.dart';
 import '../../data/services/app_state.dart';
+import '../../data/services/image_sync_service.dart';
 import '../../data/services/sync_service.dart';
 
 class StackDetailScreen extends StatefulWidget {
@@ -35,7 +35,6 @@ class _StackDetailScreenState extends State<StackDetailScreen> {
   bool _isCachingImages = false;
   int _cachedDone = 0;
   int _cachedTotal = 0;
-  int _cachedFailed = 0;
 
   @override
   void initState() {
@@ -99,34 +98,43 @@ class _StackDetailScreenState extends State<StackDetailScreen> {
       _isCachingImages = true;
       _cachedDone = 0;
       _cachedTotal = urls.length;
-      _cachedFailed = 0;
     });
 
-    final cacheManager = DefaultCacheManager();
-    for (final url in urls) {
+    try {
+      final result = await ImageSyncService.instance.syncImages(
+        baseUrl: widget.appState.baseUrl,
+        apiKey: widget.appState.apiKey,
+        onlyResolvedUrls: urls,
+        cleanupOrphans: false,
+        onProgress: (prog) {
+          if (!mounted) return;
+          setState(() {
+            _cachedDone = prog.completed;
+            _cachedTotal = prog.total;
+          });
+        },
+      );
+      await widget.appState.refreshLocalStats();
       if (!mounted) return;
-      try {
-        await cacheManager.downloadFile(url);
-      } catch (_) {
-        _cachedFailed++;
-      }
-      if (!mounted) return;
-      setState(() => _cachedDone++);
-    }
+      setState(() => _isCachingImages = false);
 
-    if (!mounted) return;
-    setState(() => _isCachingImages = false);
-
-    final succeeded = _cachedTotal - _cachedFailed;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          _cachedFailed == 0
-              ? 'تم حفظ جميع الصور ($succeeded) للعمل بدون إنترنت.'
-              : 'تم حفظ $succeeded من أصل $_cachedTotal صورة (تعذر $_cachedFailed).',
+      final succeeded = result.total - result.failed;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result.failed == 0
+                ? 'تم حفظ جميع صور الدفتر ($succeeded) محلياً للعمل بدون إنترنت.'
+                : 'تم حفظ $succeeded من أصل ${result.total} صورة (تعذر ${result.failed}).',
+          ),
         ),
-      ),
-    );
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isCachingImages = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر تحميل صور الدفتر: $e')),
+      );
+    }
   }
 
   @override

@@ -41,15 +41,62 @@ class _SyncScreenState extends State<SyncScreen> {
     super.dispose();
   }
 
-  Future<void> _handleSync() async {
-    final ok = await widget.appState.runSync();
+  Future<void> _handleSyncEverything() async {
+    final ok = await widget.appState.runSyncEverything();
     if (!mounted) return;
     if (ok) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('تمت مزامنة البيانات وحفظها محلياً بنجاح.'),
+          content: Text('تمت مزامنة البيانات وجميع الصور بنجاح.'),
           backgroundColor: AppColors.emerald600,
         ),
+      );
+    }
+  }
+
+  Future<void> _handleSyncDataOnly() async {
+    final ok = await widget.appState.runDataOnlySync();
+    if (!mounted) return;
+    if (ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تمت مزامنة البيانات النصية بنجاح.'),
+          backgroundColor: AppColors.emerald600,
+        ),
+      );
+    }
+  }
+
+  Future<void> _confirmClearImages() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('مسح الصور المحفوظة'),
+          content: Text(
+            'سيتم حذف جميع الصور المحفوظة محلياً (${widget.appState.imageStats.formattedSizeMb}) لتوفير مساحة التخزين. لن تتأثر بيانات السندات النصية ويمكنك إعادة تحميل الصور لاحقاً.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: FilledButton.styleFrom(backgroundColor: AppColors.red600),
+              child: const Text('مسح الصور'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed == true) {
+      await widget.appState.clearOfflineImages();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم مسح الصور المحفوظة محلياً.')),
       );
     }
   }
@@ -97,19 +144,19 @@ class _SyncScreenState extends State<SyncScreen> {
       case SyncStage.idle:
         return '';
       case SyncStage.connecting:
-        return 'جاري الاتصال بالخادم...';
+        return 'المرحلة 1: جاري الاتصال بالخادم...';
       case SyncStage.downloading:
         if (progress != null) {
           final pct = (progress * 100).round();
-          return 'جاري تحميل البيانات... ($pct%)';
+          return 'المرحلة 1: جاري تحميل البيانات... ($pct%)';
         }
-        return 'جاري تحميل البيانات...';
+        return 'المرحلة 1: جاري تحميل البيانات...';
       case SyncStage.saving:
-        return 'جاري حفظ البيانات محلياً...';
+        return 'المرحلة 1: جاري حفظ البيانات محلياً...';
       case SyncStage.completed:
-        return 'تمت المزامنة بنجاح';
+        return 'تمت مزامنة البيانات بنجاح';
       case SyncStage.error:
-        return 'تعذرت المزامنة';
+        return 'تعذرت مزامنة البيانات';
     }
   }
 
@@ -120,11 +167,13 @@ class _SyncScreenState extends State<SyncScreen> {
       builder: (context, _) {
         final state = widget.appState;
         final counts = state.localCounts;
+        final imgStats = state.imageStats;
+        final imgProg = state.imageSyncProgress;
 
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            // Last Sync & Status Card
+            // Card 1: Data Status
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -154,7 +203,7 @@ class _SyncScreenState extends State<SyncScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text(
-                                'آخر مزامنة للبيانات',
+                                'البيانات — آخر مزامنة',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
@@ -175,9 +224,7 @@ class _SyncScreenState extends State<SyncScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
-
-                    // Local DB Counts
+                    const SizedBox(height: 14),
                     Row(
                       children: [
                         Expanded(
@@ -205,12 +252,92 @@ class _SyncScreenState extends State<SyncScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
+                  ],
+                ),
+              ),
+            ),
 
-                    // Primary Sync Button
+            const SizedBox(height: 12),
+
+            // Card 2: Offline Images Status
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.blue50,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.photo_library_outlined,
+                        color: AppColors.blue600,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'الصور المحفوظة محلياً',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.slate500,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${imgStats.downloadedCount} / ${imgStats.totalRequired} صورة',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.slate900,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.slate100,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        imgStats.formattedSizeMb,
+                        textDirection: TextDirection.ltr,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.slate700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 14),
+
+            // Sync Actions Card
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                     FilledButton.icon(
-                      onPressed: state.isSyncing ? null : _handleSync,
-                      icon: state.isSyncing
+                      onPressed:
+                          state.isAnySyncRunning ? null : _handleSyncEverything,
+                      icon: state.isAnySyncRunning
                           ? const SizedBox(
                               width: 20,
                               height: 20,
@@ -219,11 +346,11 @@ class _SyncScreenState extends State<SyncScreen> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Icon(Icons.sync),
+                          : const Icon(Icons.cloud_download_outlined),
                       label: Text(
-                        state.isSyncing
+                        state.isAnySyncRunning
                             ? 'جاري المزامنة...'
-                            : 'مزامنة أحدث البيانات',
+                            : 'مزامنة الكل (البيانات + الصور)',
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
@@ -237,8 +364,26 @@ class _SyncScreenState extends State<SyncScreen> {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed:
+                          state.isAnySyncRunning ? null : _handleSyncDataOnly,
+                      icon: const Icon(Icons.bolt_outlined, size: 18),
+                      label: const Text(
+                        'مزامنة البيانات فقط (سريع)',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.slate800,
+                        side: const BorderSide(color: AppColors.slate300),
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
 
-                    // Progress indicator
+                    // Phase 1 Progress
                     if (state.isSyncing ||
                         state.syncStage == SyncStage.completed) ...[
                       const SizedBox(height: 14),
@@ -280,34 +425,59 @@ class _SyncScreenState extends State<SyncScreen> {
                       ),
                     ],
 
-                    // Error box
-                    if (state.syncStage == SyncStage.error &&
-                        state.syncError != null) ...[
-                      const SizedBox(height: 14),
+                    // Phase 2 Image Sync Progress
+                    if (state.isSyncingImages && imgProg != null) ...[
+                      const SizedBox(height: 12),
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: AppColors.red50,
+                          color: AppColors.blue50,
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: AppColors.red100),
+                          border: Border.all(color: AppColors.blue100),
                         ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Icon(
-                              Icons.error_outline,
-                              color: AppColors.red600,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                state.syncError!,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.red700,
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'جاري تحميل الصور: ${imgProg.completed} / ${imgProg.total} (${imgProg.percentage}%)',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.blue700,
+                                    ),
+                                  ),
                                 ),
+                                if (imgProg.failed > 0)
+                                  Text(
+                                    'فشل: ${imgProg.failed}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.red600,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            LinearProgressIndicator(
+                              value: imgProg.fraction,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            const SizedBox(height: 10),
+                            OutlinedButton.icon(
+                              onPressed: state.pauseImageSync,
+                              icon: const Icon(
+                                Icons.pause_circle_outline,
+                                size: 18,
+                              ),
+                              label: const Text('إيقاف مؤقت'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.amber800,
+                                side: const BorderSide(color: AppColors.amber600),
+                                backgroundColor: AppColors.amber50,
                               ),
                             ),
                           ],
@@ -315,10 +485,43 @@ class _SyncScreenState extends State<SyncScreen> {
                       ),
                     ],
 
+                    // Retry Failed Images Button
+                    if (!state.isSyncingImages &&
+                        state.failedImageUrls.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        onPressed:
+                            state.isAnySyncRunning ? null : state.retryFailedImages,
+                        icon: const Icon(Icons.refresh),
+                        label: Text(
+                          'إعادة محاولة الصور الفاشلة (${state.failedImageUrls.length})',
+                        ),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.amber600,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                    ],
+
+                    // Errors
+                    if (state.syncStage == SyncStage.error &&
+                        state.syncError != null) ...[
+                      const SizedBox(height: 12),
+                      _ErrorBanner(message: state.syncError!),
+                    ],
+                    if (state.imageSyncError != null) ...[
+                      const SizedBox(height: 12),
+                      _ErrorBanner(message: state.imageSyncError!),
+                    ],
+
                     const SizedBox(height: 10),
                     OutlinedButton.icon(
-                      onPressed:
-                          _checkingMeta || state.isSyncing ? null : _checkServerMeta,
+                      onPressed: _checkingMeta || state.isAnySyncRunning
+                          ? null
+                          : _checkServerMeta,
                       icon: _checkingMeta
                           ? const SizedBox(
                               width: 16,
@@ -373,7 +576,7 @@ class _SyncScreenState extends State<SyncScreen> {
 
             const SizedBox(height: 14),
 
-            // Collapsible Server Settings
+            // Collapsible Server & Storage Settings
             Card(
               clipBehavior: Clip.antiAlias,
               child: ExpansionTile(
@@ -382,7 +585,7 @@ class _SyncScreenState extends State<SyncScreen> {
                   color: AppColors.slate700,
                 ),
                 title: const Text(
-                  'إعدادات الخادم',
+                  'إعدادات الخادم والتخزين',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
@@ -454,12 +657,72 @@ class _SyncScreenState extends State<SyncScreen> {
                       ),
                     ],
                   ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Divider(),
+                  ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: state.isAnySyncRunning ||
+                              imgStats.totalBytes == 0
+                          ? null
+                          : _confirmClearImages,
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      label: Text(
+                        'مسح الصور المحفوظة (${imgStats.formattedSizeMb})',
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.red700,
+                        side: const BorderSide(color: AppColors.red100),
+                        backgroundColor: AppColors.red50,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
           ],
         );
       },
+    );
+  }
+}
+
+class _ErrorBanner extends StatelessWidget {
+  final String message;
+
+  const _ErrorBanner({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.red50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.red100),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.error_outline, color: AppColors.red600, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.red700,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

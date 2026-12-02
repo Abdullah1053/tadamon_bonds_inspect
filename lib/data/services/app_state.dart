@@ -7,6 +7,7 @@ import '../../core/constants/app_constants.dart';
 import '../db/app_database.dart';
 import '../models/bond_model.dart';
 import '../models/sync_models.dart';
+import 'image_sync_service.dart';
 import 'preferences_service.dart';
 import 'sync_service.dart';
 
@@ -17,6 +18,12 @@ class AppState extends ChangeNotifier {
   SyncStage _syncStage = SyncStage.idle;
   double? _syncProgress;
   String? _syncError;
+
+  bool _isSyncingImages = false;
+  ImageSyncProgress? _imageSyncProgress;
+  List<String> _failedImageUrls = const [];
+  String? _imageSyncError;
+  ImageStorageStats _imageStats = ImageStorageStats.empty;
 
   String _baseUrl = AppConstants.defaultBaseUrl;
   String _apiKey = '';
@@ -32,9 +39,17 @@ class AppState extends ChangeNotifier {
   bool get initialized => _initialized;
   bool get isOnline => _isOnline;
   bool get isSyncing => _isSyncing;
+  bool get isAnySyncRunning => _isSyncing || _isSyncingImages;
   SyncStage get syncStage => _syncStage;
   double? get syncProgress => _syncProgress;
   String? get syncError => _syncError;
+
+  bool get isSyncingImages => _isSyncingImages;
+  ImageSyncProgress? get imageSyncProgress => _imageSyncProgress;
+  List<String> get failedImageUrls => _failedImageUrls;
+  String? get imageSyncError => _imageSyncError;
+  ImageStorageStats get imageStats => _imageStats;
+
   String get baseUrl => _baseUrl;
   String get apiKey => _apiKey;
   String? get lastSyncedAt => _lastSyncedAt;
@@ -52,6 +67,7 @@ class AppState extends ChangeNotifier {
     _apiKey = await prefs.getApiKey();
     _lastSyncedAt = await prefs.getLastSyncedAt();
     _localCounts = await AppDatabase.instance.getCounts();
+    _imageStats = await ImageSyncService.instance.getStorageStats(_baseUrl);
 
     final initialConn = await Connectivity().checkConnectivity();
     _isOnline = initialConn.any((r) => r != ConnectivityResult.none);
@@ -95,6 +111,7 @@ class AppState extends ChangeNotifier {
   Future<void> refreshLocalStats() async {
     _localCounts = await AppDatabase.instance.getCounts();
     _lastSyncedAt = await PreferencesService.instance.getLastSyncedAt();
+    _imageStats = await ImageSyncService.instance.getStorageStats(_baseUrl);
     notifyListeners();
   }
 
@@ -111,11 +128,15 @@ class AppState extends ChangeNotifier {
     await PreferencesService.instance.setApiKey(cleanKey);
     _baseUrl = cleanUrl;
     _apiKey = cleanKey;
+    _imageStats = await ImageSyncService.instance.getStorageStats(_baseUrl);
     notifyListeners();
   }
 
-  Future<bool> runSync() async {
-    if (_isSyncing) return false;
+  /// Phase 1 only: Syncs SQLite data without downloading images.
+  Future<bool> runSync() => runDataOnlySync();
+
+  Future<bool> runDataOnlySync() async {
+    if (_isSyncing || _isSyncingImages) return false;
 
     _isSyncing = true;
     _syncError = null;
@@ -136,6 +157,7 @@ class AppState extends ChangeNotifier {
 
       _localCounts = await AppDatabase.instance.getCounts();
       _lastSyncedAt = await PreferencesService.instance.getLastSyncedAt();
+      _imageStats = await ImageSyncService.instance.getStorageStats(_baseUrl);
       _dataRevision++;
       _isSyncing = false;
       _syncStage = SyncStage.completed;
@@ -155,5 +177,73 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  /// Phase 1 + Phase 2: Syncs SQLite data and then downloads all missing bond images.
+  Future<bool> runSyncEverything() async {
+    final dataOk = await runDataOnlySync();
+    if (!dataOk) return false;
+    return runImageSync();
+  }
+
+  /// Phase 2: Differential, resumable image sync.
+  Future<bool> runImageSync({List<String>? onlyResolvedUrls}) async {
+    if (_isSyncing || _isSyncingImages) return false;
+
+    _isSyncingImages = true;
+    _imageSyncError = null;
+    _imageSyncProgress = null;
+    notifyListeners();
+
+    try {
+      final result = await ImageSyncService.instance.syncImages(
+        baseUrl: _baseUrl,
+        apiKey: _apiKey,
+        onlyResolvedUrls: onlyResolvedUrls,
+        cleanupOrphans: onlyResolvedUrls == null,
+        onProgress: (progress) {
+          _imageSyncProgress = progress;
+          notifyListeners();
+        },
+      );
+
+      _failedImageUrls = result.failedUrls;
+      _imageStats = await ImageSyncService.instance.getStorageStats(_baseUrl);
+      _isSyncingImages = false;
+      notifyListeners();
+      return !result.isCancelled && result.failed == 0;
+    } on SyncException catch (e) {
+      _isSyncingImages = false;
+      _imageSyncError = e.message;
+      _imageStats = await ImageSyncService.instance.getStorageStats(_baseUrl);
+      notifyListeners();
+      return false;
+    } catch (e) {
+      _isSyncingImages = false;
+      _imageSyncError = 'تعذر تحميل الصور: $e';
+      _imageStats = await ImageSyncService.instance.getStorageStats(_baseUrl);
+      notifyListeners();
+      return false;
+    }
+  }
+
+  void pauseImageSync() {
+    if (!_isSyncingImages) return;
+    ImageSyncService.instance.cancel();
+  }
+
+  Future<bool> retryFailedImages() {
+    if (_failedImageUrls.isEmpty) return Future.value(true);
+    return runImageSync(onlyResolvedUrls: List<String>.from(_failedImageUrls));
+  }
+
+  Future<void> clearOfflineImages() async {
+    if (_isSyncingImages) return;
+    await ImageSyncService.instance.clearAllOfflineImages();
+    _failedImageUrls = const [];
+    _imageSyncProgress = null;
+    _imageSyncError = null;
+    _imageStats = await ImageSyncService.instance.getStorageStats(_baseUrl);
+    notifyListeners();
   }
 }

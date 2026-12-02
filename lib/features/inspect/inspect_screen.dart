@@ -192,9 +192,9 @@ class _InspectScreenState extends State<InspectScreen> {
         if (widget.appState.isDatabaseEmpty) {
           return _EmptyDbPrompt(
             isOnline: widget.appState.isOnline,
-            isSyncing: widget.appState.isSyncing,
+            isSyncing: widget.appState.isAnySyncRunning,
             onSyncNow: () async {
-              final ok = await widget.appState.runSync();
+              final ok = await widget.appState.runSyncEverything();
               if (!ok && context.mounted && widget.appState.syncError != null) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(content: Text(widget.appState.syncError!)),

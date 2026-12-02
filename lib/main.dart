@@ -107,15 +107,15 @@ class MainShell extends StatelessWidget {
               // Quick Sync Button
               IconButton(
                 tooltip: 'مزامنة البيانات',
-                onPressed: appState.isSyncing
+                onPressed: appState.isAnySyncRunning
                     ? null
                     : () async {
-                        final ok = await appState.runSync();
+                        final ok = await appState.runDataOnlySync();
                         if (!context.mounted) return;
                         if (ok) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text('تمت المزامنة بنجاح.'),
+                              content: Text('تمت مزامنة البيانات بنجاح.'),
                               backgroundColor: AppColors.emerald600,
                             ),
                           );
@@ -128,7 +128,7 @@ class MainShell extends StatelessWidget {
                           );
                         }
                       },
-                icon: appState.isSyncing
+                icon: appState.isAnySyncRunning
                     ? const SizedBox(
                         width: 18,
                         height: 18,

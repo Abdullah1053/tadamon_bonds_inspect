@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/format_utils.dart';
-import '../../../core/widgets/bond_image_viewer.dart';
+import '../../../core/widgets/offline_bond_image.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../data/models/bond_item_model.dart';
 import '../../../data/models/bond_model.dart';
@@ -386,7 +386,7 @@ class BondDetailCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 10),
-              BondImagePreview(
+              OfflineBondImage(
                 imageUrl: resolvedImageUrl,
                 bondSerial: bond.bondSerial,
                 isOnline: isOnline,

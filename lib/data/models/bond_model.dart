@@ -17,6 +17,7 @@ class Bond {
   final String statusLabel;
   final bool hasImage;
   final String? imageUrl;
+  final String? localImagePath;
 
   const Bond({
     required this.id,
@@ -35,6 +36,7 @@ class Bond {
     required this.statusLabel,
     required this.hasImage,
     required this.imageUrl,
+    this.localImagePath,
   });
 
   bool get isReceipt => type == 'receipt';
@@ -107,6 +109,7 @@ class Bond {
       imageUrl: (rawImageUrl != null && rawImageUrl.isNotEmpty)
           ? rawImageUrl
           : null,
+      localImagePath: map['local_image_path']?.toString(),
     );
   }
 
@@ -127,6 +130,7 @@ class Bond {
         'status_label': statusLabel,
         'has_image': hasImage ? 1 : 0,
         'image_url': imageUrl,
+        'local_image_path': localImagePath,
       };
 }
 

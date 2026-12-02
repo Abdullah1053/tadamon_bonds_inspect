@@ -54,7 +54,8 @@ class AppDatabase {
             status TEXT,
             status_label TEXT,
             has_image INTEGER,
-            image_url TEXT
+            image_url TEXT,
+            local_image_path TEXT
           )
         ''');
 
@@ -85,6 +86,13 @@ class AppDatabase {
         await db.execute(
           'CREATE INDEX idx_bond_items_bond_id ON bond_items(bond_id)',
         );
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute(
+            'ALTER TABLE bonds ADD COLUMN local_image_path TEXT',
+          );
+        }
       },
     );
   }
@@ -336,5 +344,18 @@ class AppDatabase {
         stats: StackStats.fromDb(row),
       );
     }).toList();
+  }
+
+  Future<List<String>> getDistinctImageUrls() async {
+    final db = await database;
+    final rows = await db.rawQuery('''
+      SELECT DISTINCT image_url
+      FROM bonds
+      WHERE image_url IS NOT NULL AND TRIM(image_url) != ''
+    ''');
+    return rows
+        .map((r) => r['image_url']?.toString().trim() ?? '')
+        .where((u) => u.isNotEmpty)
+        .toList();
   }
 }

@@ -3,6 +3,7 @@ import 'package:tadamon_bonds_inspecter/core/utils/format_utils.dart';
 import 'package:tadamon_bonds_inspecter/data/models/bond_model.dart';
 import 'package:tadamon_bonds_inspecter/data/models/sync_models.dart';
 import 'package:tadamon_bonds_inspecter/data/services/app_state.dart';
+import 'package:tadamon_bonds_inspecter/data/services/image_sync_service.dart';
 import 'package:tadamon_bonds_inspecter/main.dart';
 
 void main() {
@@ -43,6 +44,22 @@ void main() {
       () => SyncSnapshot.fromJson({'meta': {}}),
       throwsFormatException,
     );
+  });
+
+  test('ImageSyncService.hashFilenameForUrl is deterministic with extension', () {
+    final a = ImageSyncService.hashFilenameForUrl(
+      'https://test.althuraya-yemen.com/storage/bonds/10.jpg',
+    );
+    final b = ImageSyncService.hashFilenameForUrl(
+      'https://test.althuraya-yemen.com/storage/bonds/10.jpg',
+    );
+    final c = ImageSyncService.hashFilenameForUrl(
+      'https://test.althuraya-yemen.com/storage/bonds/10.webp',
+    );
+    expect(a, equals(b));
+    expect(a.endsWith('.jpg'), isTrue);
+    expect(c.endsWith('.webp'), isTrue);
+    expect(a, isNot(equals(c)));
   });
 
   testWidgets('TadamonBondsApp renders Arabic RTL shell with 3 tabs',
