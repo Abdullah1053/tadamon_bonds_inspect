@@ -42,13 +42,13 @@ class _SyncScreenState extends State<SyncScreen> {
     super.dispose();
   }
 
-  Future<void> _handleSyncEverything() async {
-    final ok = await widget.appState.runSyncEverything();
+  Future<void> _handleDownloadAllImages() async {
+    final ok = await widget.appState.runImageSync();
     if (!mounted) return;
     if (ok) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('تمت مزامنة البيانات وجميع الصور بنجاح.'),
+          content: Text('تم تحميل جميع الصور وحفظها محلياً بنجاح.'),
           backgroundColor: AppColors.emerald600,
         ),
       );
@@ -61,7 +61,7 @@ class _SyncScreenState extends State<SyncScreen> {
     if (ok) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('تمت مزامنة البيانات النصية بنجاح.'),
+          content: Text('تمت مزامنة البيانات وتقرير الإكسل بنجاح.'),
           backgroundColor: AppColors.emerald600,
         ),
       );
@@ -342,8 +342,8 @@ class _SyncScreenState extends State<SyncScreen> {
                   children: [
                     FilledButton.icon(
                       onPressed:
-                          state.isAnySyncRunning ? null : _handleSyncEverything,
-                      icon: state.isAnySyncRunning
+                          state.isAnySyncRunning ? null : _handleSyncDataOnly,
+                      icon: state.isSyncing
                           ? const SizedBox(
                               width: 20,
                               height: 20,
@@ -352,11 +352,11 @@ class _SyncScreenState extends State<SyncScreen> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Icon(Icons.cloud_download_outlined),
+                          : const Icon(Icons.sync),
                       label: Text(
-                        state.isAnySyncRunning
-                            ? 'جاري المزامنة...'
-                            : 'مزامنة الكل (البيانات + الصور)',
+                        state.isSyncing
+                            ? 'جاري مزامنة البيانات...'
+                            : 'مزامنة البيانات والتقرير (سريع)',
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
@@ -372,12 +372,25 @@ class _SyncScreenState extends State<SyncScreen> {
                     ),
                     const SizedBox(height: 10),
                     OutlinedButton.icon(
-                      onPressed:
-                          state.isAnySyncRunning ? null : _handleSyncDataOnly,
-                      icon: const Icon(Icons.bolt_outlined, size: 18),
-                      label: const Text(
-                        'مزامنة البيانات فقط (سريع)',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                      onPressed: state.isAnySyncRunning ||
+                              state.localCounts.bonds == 0
+                          ? null
+                          : _handleDownloadAllImages,
+                      icon: state.isSyncingImages
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(
+                              Icons.cloud_download_outlined,
+                              size: 18,
+                            ),
+                      label: Text(
+                        state.isSyncingImages
+                            ? 'جاري تحميل الصور...'
+                            : 'تحميل جميع الصور للعمل بدون إنترنت (اختياري)',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.slate800,
@@ -386,6 +399,15 @@ class _SyncScreenState extends State<SyncScreen> {
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'ملاحظة: يتم حفظ أي صورة تفتحها تلقائياً على الجهاز عند توفر الإنترنت، أو يمكنك تحميل صور دفتر محدد من شاشة الدفاتر.',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppColors.slate500,
+                        height: 1.4,
                       ),
                     ),
 

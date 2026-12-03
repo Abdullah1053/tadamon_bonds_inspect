@@ -194,7 +194,7 @@ class _InspectScreenState extends State<InspectScreen> {
             isOnline: widget.appState.isOnline,
             isSyncing: widget.appState.isAnySyncRunning,
             onSyncNow: () async {
-              final ok = await widget.appState.runSyncEverything();
+              final ok = await widget.appState.runDataOnlySync();
               if (!ok && context.mounted && widget.appState.syncError != null) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(content: Text(widget.appState.syncError!)),
